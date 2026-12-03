@@ -1,0 +1,67 @@
+name: iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  sim-tests:
+    name: Simulation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run simulation checks
+        run: dotnet run --project tests/Sandwright.Sim.Tests/Sandwright.Sim.Tests.csproj -c Release
+
+  ipa:
+    name: Build IPA
+    needs: sim-tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Require a Unity license secret
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
+            echo "This job builds Sandwright.ipa on the GitHub macOS runner."
+            echo "Add repository secret UNITY_LICENSE (base64 .ulf) or UNITY_EMAIL, UNITY_PASSWORD, and UNITY_SERIAL."
+            echo "Optional device signing: APPLE_CERTIFICATE_BASE64, APPLE_CERTIFICATE_PASSWORD, APPLE_PROVISIONING_PROFILE_BASE64, APPLE_TEAM_ID."
+            echo "Without the Apple secrets the job still packs an ad-hoc IPA."
+            exit 1
+          fi
+
+      - uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          unityVersion: 6000.6.11f1
+          targetPlatform: iOS
+          buildsPath: build
+          allowDirtyBuild: false
+
+      - name: Compile and pack the IPA
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash Tools/pack-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sandwright-ipa
+          path: build/Sandwright.ipa
+          if-no-files-found: error

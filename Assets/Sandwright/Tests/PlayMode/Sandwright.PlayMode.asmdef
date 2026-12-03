@@ -1,0 +1,15 @@
+{
+  "name": "Sandwright.PlayMode",
+  "rootNamespace": "Sandwright.Tests",
+  "references": ["Sandwright.Sim", "Sandwright.View"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
