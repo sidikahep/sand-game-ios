@@ -4,14 +4,9 @@ Sandwright targets a landscape iPhone. Signed device builds come from GitHub Act
 
 ## IPA on GitHub
 
-The `Build IPA` job runs on `macos-latest` after the simulation checks. It uses Unity `6000.6.11f1` (IL2CPP, ARM64, bundle id `com.sandwright.dunes`) and `Tools/pack-ipa.sh`.
+The `Build IPA` job runs on `macos-latest` after the simulation checks. It publishes `ios/Sandwright.iOS` with the .NET iOS workload (`net10.0-ios`, ARM64, bundle id `com.sandwright.dunes`) and `Tools/pack-dotnet-ipa.sh`. The previous run failed in the Unity license gate because `UNITY_LICENSE` / `UNITY_SERIAL` are not set; Unity Editor will not start on the runner without that file, so the artifact is this player instead.
 
-Repository secrets:
-
-- `UNITY_LICENSE` (base64 of the `.ulf` license), or `UNITY_EMAIL` + `UNITY_PASSWORD` + `UNITY_SERIAL`
-- Optional, for an installable development IPA: `APPLE_CERTIFICATE_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID`
-
-Without the Apple secrets the job still uploads an ad-hoc `Sandwright.ipa`. With them, the archive is signed for a device. The artifact is named `Sandwright-ipa`.
+The job signs with an ad-hoc identity (`-`) and does not need Apple secrets. Installing that IPA on a phone still needs a development certificate and a provisioning profile. The artifact is named `Sandwright-ipa`.
 
 ## After each step
 

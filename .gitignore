@@ -9,6 +9,7 @@
 [Rr]ecordings/
 *.csproj
 !tests/**/*.csproj
+!ios/**/*.csproj
 *.unityproj
 *.sln
 *.suo
