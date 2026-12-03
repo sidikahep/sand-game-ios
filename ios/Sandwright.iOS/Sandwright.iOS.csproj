@@ -14,6 +14,7 @@
     <UseInterpreter>true</UseInterpreter>
     <TrimMode>copy</TrimMode>
     <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+    <ValidateXcodeVersion>false</ValidateXcodeVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Assets\Sandwright\Simulation\**\*.cs" />

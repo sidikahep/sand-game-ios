@@ -27,6 +27,7 @@ dotnet publish "$ROOT/ios/Sandwright.iOS/Sandwright.iOS.csproj" \
   -p:UseInterpreter=true \
   -p:TrimMode=copy \
   -p:IpaPackagePath="$ROOT/build/Sandwright.ipa" \
+  -p:ValidateXcodeVersion=false \
   -p:ApplicationVersion="${GITHUB_RUN_NUMBER:-1}"
 status=$?
 set -e
