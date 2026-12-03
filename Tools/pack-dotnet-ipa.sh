@@ -18,15 +18,10 @@ dotnet publish "$ROOT/ios/Sandwright.iOS/Sandwright.iOS.csproj" \
   -c Release \
   -f net10.0-ios \
   -r ios-arm64 \
-  -p:BuildIpa=true \
-  -p:ArchiveOnBuild=true \
-  -p:EnableCodeSigning=true \
-  -p:CodesignRequireProvisioningProfile=true \
-  -p:DisableCodesignVerification=true \
+  -p:EnableCodeSigning=false \
   -p:EnableDefaultCodesignEntitlements=false \
   -p:UseInterpreter=true \
   -p:TrimMode=copy \
-  -p:IpaPackagePath="$ROOT/build/Sandwright.ipa" \
   -p:ValidateXcodeVersion=false \
   -p:ApplicationVersion="${GITHUB_RUN_NUMBER:-1}"
 status=$?
