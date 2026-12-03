@@ -26,10 +26,17 @@ namespace Sandwright.iOS
 
         public override bool FinishedLaunching(UIApplication application, NSDictionary launchOptions)
         {
-            Window = new UIWindow(UIScreen.MainScreen.Bounds);
-            Window.RootViewController = new GameViewController();
-            Window.MakeKeyAndVisible();
+            NSDictionary info = NSBundle.MainBundle.InfoDictionary;
+            bool scenes = info != null && info.ContainsKey(new NSString("UIApplicationSceneManifest"));
+            if (!scenes) Show(new UIWindow(UIScreen.MainScreen.Bounds));
             return true;
+        }
+
+        internal static void Show(UIWindow window)
+        {
+            window.BackgroundColor = UIColor.FromRGBA(0.93f, 0.62f, 0.36f, 1f);
+            window.RootViewController = new GameViewController();
+            window.MakeKeyAndVisible();
         }
 
         public override void DidEnterBackground(UIApplication application)
@@ -45,6 +52,20 @@ namespace Sandwright.iOS
         public override UIInterfaceOrientationMask GetSupportedInterfaceOrientations(UIApplication application, UIWindow forWindow)
         {
             return UIInterfaceOrientationMask.Landscape;
+        }
+    }
+
+    [Register("SceneDelegate")]
+    public class SceneDelegate : UIWindowSceneDelegate
+    {
+        public override UIWindow Window { get; set; }
+
+        public override void WillConnect(UIScene scene, UISceneSession session, UISceneConnectionOptions connectionOptions)
+        {
+            var windowScene = scene as UIWindowScene;
+            if (windowScene == null) return;
+            Window = new UIWindow(windowScene);
+            AppDelegate.Show(Window);
         }
     }
 
@@ -111,9 +132,83 @@ namespace Sandwright.iOS
         public override void ViewDidLoad()
         {
             base.ViewDidLoad();
-            View.BackgroundColor = UIColor.FromRGBA(0.55f, 0.34f, 0.16f, 1f);
-            _session = LoadSession();
+            View.BackgroundColor = UIColor.FromRGBA(0.93f, 0.62f, 0.36f, 1f);
+            BuildControls();
+            try
+            {
+                _session = LoadSession();
+                BuildScene();
+            }
+            catch (Exception ex)
+            {
+                _toast.Text = ex.Message;
+                _hud.Text = "Sandwright";
+                return;
+            }
+            AimCamera();
+            _link = CADisplayLink.Create(this, new Selector("onFrame:"));
+            _link.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+            _saveIn = 30f;
+            LayoutHud();
+        }
 
+        void BuildControls()
+        {
+            _stick = new StickView();
+            _dig = Button("DIG");
+            _dig.AddTarget((s, e) => { _digging = true; }, UIControlEvent.TouchDown);
+            _dig.AddTarget((s, e) => { _digging = false; }, UIControlEvent.TouchUpInside | UIControlEvent.TouchUpOutside | UIControlEvent.TouchCancel);
+            _sprint = Button("RUN");
+            _sprint.AddTarget((s, e) => { _sprinting = true; }, UIControlEvent.TouchDown);
+            _sprint.AddTarget((s, e) => { _sprinting = false; }, UIControlEvent.TouchUpInside | UIControlEvent.TouchUpOutside | UIControlEvent.TouchCancel);
+            _burst = Button("BURST");
+            _burst.AddTarget((s, e) =>
+            {
+                if (_session != null && _session.TryBurst()) _toast.Text = "Burst";
+                else _toast.Text = "Burst cooling";
+            }, UIControlEvent.TouchUpInside);
+            _interact = Button("SELL");
+            _interact.AddTarget((s, e) => Use(), UIControlEvent.TouchUpInside);
+            _notesButton = Button("NOTES");
+            _notesButton.AddTarget((s, e) => ShowNotes(true), UIControlEvent.TouchUpInside);
+            _pauseButton = Button("II");
+            _pauseButton.AddTarget((s, e) => TogglePause(), UIControlEvent.TouchUpInside);
+            _hud = new UILabel();
+            _hud.Text = "Sandwright";
+            _hud.Lines = 2;
+            _hud.TextColor = UIColor.White;
+            _hud.Font = UIFont.BoldSystemFontOfSize(16);
+            _toast = new UILabel();
+            _toast.TextColor = UIColor.FromRGBA(1f, 0.95f, 0.8f, 1f);
+            _toast.Font = UIFont.SystemFontOfSize(15);
+            _toast.TextAlignment = UITextAlignment.Center;
+            _shop = new UIScrollView();
+            _shop.BackgroundColor = UIColor.FromRGBA(0.08f, 0.05f, 0.03f, 0.92f);
+            _shop.Hidden = true;
+            _notes = new UITextView();
+            _notes.BackgroundColor = UIColor.FromRGBA(0.1f, 0.07f, 0.04f, 0.94f);
+            _notes.TextColor = UIColor.FromRGBA(0.96f, 0.9f, 0.78f, 1f);
+            _notes.Font = UIFont.SystemFontOfSize(16);
+            _notes.Editable = false;
+            _notes.Hidden = true;
+            View.AddSubview(_stick);
+            View.AddSubview(_dig);
+            View.AddSubview(_sprint);
+            View.AddSubview(_burst);
+            View.AddSubview(_interact);
+            View.AddSubview(_notesButton);
+            View.AddSubview(_pauseButton);
+            View.AddSubview(_hud);
+            View.AddSubview(_toast);
+            View.AddSubview(_shop);
+            View.AddSubview(_notes);
+            _look = new UIPanGestureRecognizer(this, new Selector("onLook:"));
+            _look.CancelsTouchesInView = false;
+            View.AddGestureRecognizer(_look);
+        }
+
+        void BuildScene()
+        {
             var scene = new SCNScene();
             scene.Background.Contents = UIColor.FromRGBA(0.93f, 0.62f, 0.36f, 1f);
             scene.FogStartDistance = 18;
@@ -161,80 +256,20 @@ namespace Sandwright.iOS
             _sceneView.AntialiasingMode = SCNAntialiasingMode.Multisampling2X;
             _sceneView.UserInteractionEnabled = false;
             _sceneView.BackgroundColor = UIColor.FromRGBA(0.93f, 0.62f, 0.36f, 1f);
-            View.AddSubview(_sceneView);
-
-            _stick = new StickView();
-            View.AddSubview(_stick);
-
-            _dig = Button("DIG");
-            _dig.AddTarget((s, e) => { _digging = true; }, UIControlEvent.TouchDown);
-            _dig.AddTarget((s, e) => { _digging = false; }, UIControlEvent.TouchUpInside | UIControlEvent.TouchUpOutside | UIControlEvent.TouchCancel);
-            View.AddSubview(_dig);
-
-            _sprint = Button("RUN");
-            _sprint.AddTarget((s, e) => { _sprinting = true; }, UIControlEvent.TouchDown);
-            _sprint.AddTarget((s, e) => { _sprinting = false; }, UIControlEvent.TouchUpInside | UIControlEvent.TouchUpOutside | UIControlEvent.TouchCancel);
-            View.AddSubview(_sprint);
-
-            _burst = Button("BURST");
-            _burst.AddTarget((s, e) =>
-            {
-                if (_session.TryBurst()) _toast.Text = "Burst";
-                else _toast.Text = "Burst cooling";
-            }, UIControlEvent.TouchUpInside);
-            View.AddSubview(_burst);
-
-            _interact = Button("SELL");
-            _interact.AddTarget((s, e) => Use(), UIControlEvent.TouchUpInside);
-            View.AddSubview(_interact);
-
-            _notesButton = Button("NOTES");
-            _notesButton.AddTarget((s, e) => ShowNotes(true), UIControlEvent.TouchUpInside);
-            View.AddSubview(_notesButton);
-
-            _pauseButton = Button("II");
-            _pauseButton.AddTarget((s, e) => TogglePause(), UIControlEvent.TouchUpInside);
-            View.AddSubview(_pauseButton);
-
-            _hud = new UILabel();
-            _hud.TextColor = UIColor.White;
-            _hud.Font = UIFont.BoldSystemFontOfSize(16);
-            _hud.ShadowColor = UIColor.FromRGBA(0f, 0f, 0f, 0.45f);
-            _hud.ShadowOffset = new CGSize(0, 1);
-            View.AddSubview(_hud);
-
-            _toast = new UILabel();
-            _toast.TextColor = UIColor.FromRGBA(1f, 0.95f, 0.8f, 1f);
-            _toast.Font = UIFont.SystemFontOfSize(15);
-            _toast.TextAlignment = UITextAlignment.Center;
-            View.AddSubview(_toast);
-
-            _shop = new UIScrollView();
-            _shop.BackgroundColor = UIColor.FromRGBA(0.08f, 0.05f, 0.03f, 0.92f);
-            _shop.Hidden = true;
-            View.AddSubview(_shop);
-
-            _notes = new UITextView();
-            _notes.BackgroundColor = UIColor.FromRGBA(0.1f, 0.07f, 0.04f, 0.94f);
-            _notes.TextColor = UIColor.FromRGBA(0.96f, 0.9f, 0.78f, 1f);
-            _notes.Font = UIFont.SystemFontOfSize(16);
-            _notes.Editable = false;
-            _notes.Hidden = true;
-            View.AddSubview(_notes);
-
-            _look = new UIPanGestureRecognizer(this, new Selector("onLook:"));
-            _look.CancelsTouchesInView = false;
-            View.AddGestureRecognizer(_look);
-
-            _link = CADisplayLink.Create(this, new Selector("onFrame:"));
-            _link.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
-            _saveIn = 30f;
+            View.InsertSubview(_sceneView, 0);
         }
 
         public override void ViewDidLayoutSubviews()
         {
             base.ViewDidLayoutSubviews();
-            _sceneView.Frame = View.Bounds;
+            LayoutHud();
+        }
+
+        void LayoutHud()
+        {
+            if (_dig == null || _stick == null || _hud == null || View == null) return;
+            if (View.Bounds.Width < 2f || View.Bounds.Height < 2f) return;
+            if (_sceneView != null) _sceneView.Frame = View.Bounds;
             UIEdgeInsets inset = View.SafeAreaInsets;
             float sw = (float)View.Bounds.Width;
             float sh = (float)View.Bounds.Height;
@@ -258,6 +293,7 @@ namespace Sandwright.iOS
         [Export("onLook:")]
         void OnLook(UIPanGestureRecognizer gesture)
         {
+            if (_session == null || _shop == null || _notes == null) return;
             if (_pausedMenu || !_shop.Hidden || !_notes.Hidden) return;
             CGPoint point = gesture.LocationInView(View);
             HudLayout hud = CurrentHud();
@@ -270,9 +306,25 @@ namespace Sandwright.iOS
             gesture.SetTranslation(CGPoint.Empty, View);
         }
 
+        void AimCamera()
+        {
+            if (_session == null || _camera == null) return;
+            float yaw = _session.Yaw;
+            float fx = (float)Math.Sin(yaw);
+            float fz = (float)Math.Cos(yaw);
+            float eye = Footing.FloorY(_session.Sand, _session.PosX, _session.PosZ) + 1.55f;
+            float cl = (float)Math.Cos(_pitch);
+            _camera.Position = new SCNVector3(_session.PosX, eye, _session.PosZ);
+            _camera.Look(new SCNVector3(
+                _session.PosX + fx * cl,
+                eye + (float)Math.Sin(_pitch),
+                _session.PosZ + fz * cl));
+        }
+
         [Export("onFrame:")]
         void OnFrame(CADisplayLink link)
         {
+            if (_session == null || _stick == null || _camera == null) return;
             float dt = 0.016f;
             if (_lastTime > 0) dt = (float)(link.Timestamp - _lastTime);
             _lastTime = link.Timestamp;
@@ -299,13 +351,7 @@ namespace Sandwright.iOS
                 _session.Sand.ClearChunk(index);
             }
 
-            float eye = Footing.FloorY(_session.Sand, _session.PosX, _session.PosZ) + 1.55f;
-            float cl = (float)Math.Cos(_pitch);
-            _camera.Position = new SCNVector3(_session.PosX, eye, _session.PosZ);
-            _camera.Look(new SCNVector3(
-                _session.PosX + fx * cl,
-                eye + (float)Math.Sin(_pitch),
-                _session.PosZ + fz * cl));
+            AimCamera();
 
             bool depot = _session.NearDepot();
             bool shop = _session.NearShop();
@@ -631,7 +677,7 @@ namespace Sandwright.iOS
             button.SetTitle(title, UIControlState.Normal);
             button.SetTitleColor(UIColor.White, UIControlState.Normal);
             button.TitleLabel.Font = UIFont.BoldSystemFontOfSize(15);
-            button.BackgroundColor = UIColor.FromRGBA(0.12f, 0.08f, 0.05f, 0.55f);
+            button.BackgroundColor = UIColor.FromRGBA(0.16f, 0.1f, 0.06f, 0.92f);
             button.Layer.CornerRadius = 16;
             button.HorizontalAlignment = UIControlContentHorizontalAlignment.Center;
             return button;
