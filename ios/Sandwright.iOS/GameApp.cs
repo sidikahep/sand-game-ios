@@ -4,8 +4,10 @@ using CoreAnimation;
 using CoreGraphics;
 using Foundation;
 using ObjCRuntime;
+using Sandwright.Sim;
 using SceneKit;
 using UIKit;
+using nfloat = System.Runtime.InteropServices.NFloat;
 
 namespace Sandwright.iOS
 {
